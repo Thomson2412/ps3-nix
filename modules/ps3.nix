@@ -29,7 +29,12 @@ in
   config = {
     # Big-endian ppc64, glibc, ELFv1 ABI. Not powerpc64le, and not ELFv2:
     # glibc doesn't support ELFv2 on big-endian.
-    nixpkgs.hostPlatform = lib.mkDefault lib.systems.examples.ppc64-elfv1;
+    nixpkgs.hostPlatform = lib.mkDefault lib.systems.examples.ppc64-elfv1 // {
+      gcc = {
+        cpu = "cell";
+        tune = "cell";
+      };
+    };
 
     boot.kernelPackages = pkgs.linuxPackages_ps3;
 
@@ -53,7 +58,7 @@ in
     zramSwap = {
       enable = lib.mkDefault true;
       algorithm = "zstd";
-      memoryPercent = 50;
+      memoryPercent = 75;
       priority = 100;
     };
 
@@ -85,6 +90,12 @@ in
     services.lvm.enable = lib.mkDefault false;
     # Otherwise pulls xauth and half of libX11 into PAM.
     security.pam.services.su.forwardXAuth = lib.mkForce false;
+
+    # --- Help the system through the initial boot sequence on a slow drive ---
+    systemd.settings.Manager = {
+      DefaultTimeoutStartSec = "600s";
+      RuntimeWatchdogSec = "off";
+    };
 
     # The Nix daemon on the PS3 is only there to receive closures built
     # elsewhere (nixos-rebuild --target-host). Don't let it try to build.

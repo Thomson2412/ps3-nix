@@ -9,16 +9,18 @@
 # the initrd needs no kernel modules at all.
 {
   lib,
+  stdenv,
   buildLinux,
   src,
   version,
   ...
 }@args:
 
-buildLinux (
+(buildLinux (
   # Pass through what linuxPackagesFor / .override add (features, ...).
   removeAttrs args [
     "lib"
+    "stdenv"
     "buildLinux"
   ]
   // {
@@ -110,9 +112,9 @@ buildLinux (
       # --- Memory: 256 MiB XDR + 256 MiB GDDR3 -----------------------------
       # zram swap, plus the PS3's video RAM as a swap device (ps3vram).
       ZRAM = module;
-      ZRAM_BACKEND_ZSTD = yes;
-      ZRAM_BACKEND_LZ4 = yes;
-      ZRAM_DEF_COMP_ZSTD = yes;
+      # ZRAM_BACKEND_ZSTD = yes;
+      # ZRAM_BACKEND_LZ4 = yes;
+      # ZRAM_DEF_COMP_ZSTD = yes;
       PS3_VRAM = module;
       SWAP = yes;
 
@@ -145,4 +147,10 @@ buildLinux (
       description = "Linux ${version} for the Sony PlayStation 3";
     };
   }
-)
+)).overrideAttrs (old: {
+  postInstall = (old.postInstall or "") + ''
+    ${stdenv.cc.bintools.targetPrefix}strip -s -R .comment "$out/vmlinux" -o "$out/vmlinux.strip"
+    gzip -n -9 "$out/vmlinux.strip"
+    cp -f "$out/vmlinux.strip.gz" "$out/vmlinux"
+  '';
+})

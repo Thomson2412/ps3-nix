@@ -10,7 +10,7 @@
     # conservative alternative if a new stable regresses on the PS3:
     #   https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.65.tar.xz
     kernel-src = {
-      url = "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.6.tar.xz";
+      url = "https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.4.tar.xz";
       flake = false;
     };
   };
@@ -24,7 +24,30 @@
     let
       inherit (nixpkgs) lib;
 
-      kernelVersion = "7.3.6";
+      kernelVersion = "6.4.0";
+
+      defaultKernel = {
+        src = kernel-src;
+        kernelVersion = kernelVersion;
+      };
+
+      mkPs3Linux =
+        kernel: final: prev:
+        {
+          linux_ps3 = final.callPackage ./pkgs/linux-ps3.nix kernel;
+          linuxPackages_ps3 = final.linuxPackagesFor final.linux_ps3;
+        };
+
+      mkPs3Module =
+        kernel:
+        {
+          imports = [
+            ./modules/ps3.nix
+            ./modules/petitboot.nix
+            ./modules/disk-image.nix
+          ];
+          nixpkgs.overlays = [ (mkPs3Linux kernel) ];
+        };
 
       # Machines you can build *from*. Nothing is cached for ppc64 BE, so
       # the whole system (toolchain included) is cross-compiled from source.
@@ -37,37 +60,25 @@
         {
           buildSystem ? "x86_64-linux",
           modules ? [ ./configuration.nix ],
+          kernel ? defaultKernel,
         }:
         lib.nixosSystem {
           modules = [
-            self.nixosModules.ps3
+            (mkPs3Module kernel)
             { nixpkgs.buildPlatform = buildSystem; }
           ]
           ++ modules;
         };
     in
     {
-      overlays.default = final: prev: {
-        linux_ps3 = final.callPackage ./pkgs/linux-ps3.nix {
-          src = kernel-src;
-          version = kernelVersion;
-        };
-        linuxPackages_ps3 = final.linuxPackagesFor final.linux_ps3;
-      };
+      overlays.default = mkPs3Linux defaultKernel;
 
-      nixosModules.ps3 = {
-        imports = [
-          ./modules/ps3.nix
-          ./modules/petitboot.nix
-          ./modules/disk-image.nix
-        ];
-        nixpkgs.overlays = [ self.overlays.default ];
-      };
+      nixosModules.ps3 = mkPs3Module defaultKernel;
 
       # For `nixos-rebuild switch --flake .#ps3 --target-host root@ps3`.
       nixosConfigurations.ps3 = mkPs3System { };
 
-      lib = { inherit mkPs3System; };
+      lib = { inherit mkPs3Linux mkPs3Module mkPs3System; };
 
       packages = lib.genAttrs buildSystems (
         buildSystem:
